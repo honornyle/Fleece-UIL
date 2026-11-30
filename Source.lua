@@ -434,7 +434,7 @@ function win:SetTitle(text)
 	self._titlelabel.Text = text
 end
 
-function win:Destroy()
+function win:Destroy() -- issok i can jerk off to another beautiful code tomorrow 
 	if self.Destroyed then
 		return
 	end
@@ -484,105 +484,89 @@ function win:SelectTab(tab)
 	tab._restyle()
 end
 
-function Window:_recolor(old, new)
-	for _, item in ipairs(self._pending) do
-		item.tween:Cancel()
-		item.inst[item.prop] = item.target
-	end
-	self._pending = {}
-	for _, inst in ipairs(self.Gui:GetDescendants()) do
-		if not inst:GetAttribute("Fixed") then
-			for _, prop in ipairs(ACCENT_PROPS) do
-				local ok, current = pcall(function()
-					return inst[prop]
-				end)
-				if ok and current == old then
-					local running = tween(inst, EASE_MED, { [prop] = new })
-					local item = { tween = running, inst = inst, prop = prop, target = new }
-					table.insert(self._pending, item)
-					running.Completed:Connect(function()
-						local index = table.find(self._pending, item)
-						if index then
-							table.remove(self._pending, index)
-						end
-					end)
-				end
-			end
-		end
-	end
-end
-
-function Window:_refreshSwatches()
+function win:_dots()
 	if not self._swatches then
 		return
 	end
-	for index, item in ipairs(self._swatches) do
-		tween(item.dot, EASE_FAST, { BackgroundTransparency = index == self.ThemeIndex and 0.35 or 1 })
+	for i, s in ipairs(self._swatches) do
+		tw(s.dot, e_fast, { BackgroundTransparency = i == self.ThemeIndex and 0.35 or 1 })
 	end
 end
 
-function Window:SetTheme(which)
-	local index
-	for i, theme in ipairs(self.Themes) do
-		if i == which or theme.Name == which then
-			index = i
+function win:SetAccent(color, label)
+	local th = self.Theme
+	local old = th.Accent
+	th.Accent = color
+	th.AccentDim = color:Lerp(Color3.new(0, 0, 0), 0.65)
+	self:_paint()
+	if self._gradval then
+		self._gradval:Destroy()
+	end
+	local val = mk("Color3Value", { Value = old })
+	self._gradval = val
+	val.Changed:Connect(function(c)
+		self.Gradient.Color = gradientfor(c)
+	end)
+	local t = tw(val, e_open, { Value = color })
+	t.Completed:Connect(function()
+		if self._gradval == val then
+			self._gradval = nil
+		end
+		val:Destroy()
+	end)
+	fire(self.OnThemeChanged, label, color)
+end
+
+function win:GetAccent()
+	return self.Theme.Accent
+end
+
+function win:SetTheme(which)
+	local idx
+	for i, t in ipairs(self.Themes) do
+		if i == which or t.Name == which then
+			idx = i
 		end
 	end
-	if not index or index == self.ThemeIndex then
+	if not idx then
 		return
 	end
-	local old = Theme.Accent
-	local new = self.Themes[index].Color
-	self.ThemeIndex = index
-	Theme.Accent = new
-	Theme.AccentDim = new:Lerp(Color3.new(0, 0, 0), 0.65)
-	self:_recolor(old, new)
-	for _, tab in ipairs(self.Tabs) do
-		tab._restyle()
-	end
-	local value = create("Color3Value", { Value = old })
-	value.Changed:Connect(function(color)
-		self.Gradient.Color = gradientFor(color)
-	end)
-	local running = tween(value, EASE_OPEN, { Value = new })
-	running.Completed:Connect(function()
-		value:Destroy()
-	end)
-	self:_refreshSwatches()
-	fire(self.OnThemeChanged, self.Themes[index].Name, new)
+	self.ThemeIndex = idx
+	self:SetAccent(self.Themes[idx].Color, self.Themes[idx].Name)
+	self:_dots()
 end
 
-function Window:_resize()
-	local target = self.Maximized and UDim2.new(1, -40, 1, -40) or self._size
+function win:_resize()
+	local goal = self.Maximized and UDim2.new(1, -40, 1, -40) or self._size
 	if self.Minimized and not self.Maximized then
-		target = UDim2.new(target.X.Scale, target.X.Offset, 0, 40)
+		goal = UDim2.new(goal.X.Scale, goal.X.Offset, 0, 40)
 	end
-	tween(self.Main, EASE_MED, { Size = target })
+	tw(self.Main, e_med, { Size = goal })
 end
 
-function Window:_setBody(visible)
-	self.Sidebar.Visible = visible
-	self.SidebarBottom.Visible = visible
-	self.Content.Visible = visible
+function win:_body(v)
+	self.Sidebar.Visible = v
+	self.SidebarBottom.Visible = v
+	self.Content.Visible = v
 end
 
-function Window:SetMaximized(state)
+function win:SetMaximized(state)
 	if self.Maximized == state then
 		return
 	end
 	self.Maximized = state
 	if state then
 		self.Minimized = false
-		self:_setBody(true)
-		self._restorePosition = self.Main.Position
-		tween(self.Main, EASE_MED, { Position = UDim2.fromScale(0.5, 0.5) })
+		self:_body(true)
+		self._restorepos = self.Main.Position
+		tw(self.Main, e_med, { Position = UDim2.fromScale(0.5, 0.5) })
 	else
-		tween(self.Main, EASE_MED, { Position = self._restorePosition })
+		tw(self.Main, e_med, { Position = self._restorepos })
 	end
 	self:_resize()
 end
 
-function Window:SetMinimized(state)
+function win:SetMinimized(state)
 	if self.Minimized == state then
 		return
 	end
@@ -593,83 +577,84 @@ function Window:SetMinimized(state)
 	if state then
 		task.delay(0.25, function()
 			if self.Minimized and not self.Destroyed then
-				self:_setBody(false)
+				self:_body(false)
 			end
 		end)
 	else
-		self:_setBody(true)
+		self:_body(true)
 	end
 	self:_resize()
 end
 
-function Window:Notify(config)
+function win:Notify(config)
 	config = config or {}
-	local duration = config.Duration or 4
-	local title = config.Title or "notice"
-	local content = config.Content or ""
-	local textHeight = 0
-	if content ~= "" then
-		textHeight = TextService:GetTextSize(content, 12, Theme.Font, Vector2.new(232, 1000)).Y
+	local th = self.Theme
+	local dur = config.Duration or 4
+	local title = config.Title or "Notice"
+	local body = config.Content or ""
+	local bh = 0
+	if body ~= "" then
+		bh = txs:GetTextSize(body, 12, th.Font, Vector2.new(232, 1000)).Y
 	end
-	local height = 14 + 16 + (content ~= "" and (4 + textHeight) or 0) + 16
+	local height = 14 + 16 + (body ~= "" and (4 + bh) or 0) + 16
 
-	self._notifyCount = self._notifyCount + 1
+	self._notifycount = self._notifycount + 1
 
-	local active = {}
-	for _, child in ipairs(self._notifyContainer:GetChildren()) do
-		if child:IsA("Frame") then
-			table.insert(active, child)
+	local alive = {}
+	for _, c in ipairs(self._notifybox:GetChildren()) do
+		if c:IsA("Frame") then
+			table.insert(alive, c)
 		end
 	end
-	table.sort(active, function(a, b)
+	table.sort(alive, function(a, b)
 		return a.LayoutOrder < b.LayoutOrder
 	end)
-	while #active >= 4 do
-		table.remove(active, 1):Destroy()
+	while #alive >= 4 do
+		table.remove(alive, 1):Destroy()
 	end
 
-	local holder = create("Frame", {
+	local holder = mk("Frame", {
 		Name = "NotificationHolder",
 		Size = UDim2.new(1, 0, 0, 0),
 		BackgroundTransparency = 1,
-		LayoutOrder = self._notifyCount,
-		Parent = self._notifyContainer,
+		LayoutOrder = self._notifycount,
+		Parent = self._notifybox,
 	})
 
-	local card = create("CanvasGroup", {
+	local card = mk("CanvasGroup", {
 		Name = "Notification",
 		Size = UDim2.new(1, 0, 0, height),
 		Position = UDim2.new(0, 300, 0, 0),
-		BackgroundColor3 = Theme.Panel,
+		BackgroundColor3 = th.Panel,
 		BorderSizePixel = 0,
 		GroupTransparency = 1,
 		Parent = holder,
 	})
-	corner(card, Theme.SmallRadius)
-	stroke(card)
+	rnd(card, th.SmallRadius)
+	line(card)
 
-	create("TextLabel", {
+	mk("TextLabel", {
 		Name = "Title",
 		Position = UDim2.fromOffset(14, 10),
 		Size = UDim2.new(1, -28, 0, 16),
 		BackgroundTransparency = 1,
-		Font = Theme.FontBold,
+		Font = th.FontBold,
 		Text = title,
-		TextColor3 = Theme.Text,
+		TextColor3 = th.Text,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = card,
 	})
 
-	if content ~= "" then
-		create("TextLabel", {
+	if body ~= "" then
+		mk("TextLabel", {
 			Name = "Content",
 			Position = UDim2.fromOffset(14, 30),
-			Size = UDim2.new(1, -28, 0, textHeight),
+			Size = UDim2.new(1, -28, 0, bh),
 			BackgroundTransparency = 1,
-			Font = Theme.Font,
-			Text = content,
-			TextColor3 = Theme.SubText,
+			Font = th.Font,
+			Text = body,
+			TextColor3 = th.SubText,
 			TextSize = 12,
 			TextWrapped = true,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -678,133 +663,137 @@ function Window:Notify(config)
 		})
 	end
 
-	local bar = create("Frame", {
+	local bar = mk("Frame", {
 		Name = "Progress",
 		Position = UDim2.new(0, 0, 1, -2),
 		Size = UDim2.new(1, 0, 0, 2),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = th.Accent,
 		BorderSizePixel = 0,
 		Parent = card,
 	})
+	local watcher = function()
+		tw(bar, e_fast, { BackgroundColor3 = th.Accent })
+	end
+	self:_watch(watcher)
 
-	tween(holder, EASE_MED, { Size = UDim2.new(1, 0, 0, height) })
-	tween(card, EASE_MED, { Position = UDim2.new(0, 0, 0, 0), GroupTransparency = 0 })
-	tween(bar, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) })
+	tw(holder, e_med, { Size = UDim2.new(1, 0, 0, height) })
+	tw(card, e_med, { Position = UDim2.new(0, 0, 0, 0), GroupTransparency = 0 })
+	tw(bar, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) })
 
 	task.spawn(function()
-		task.wait(duration)
+		task.wait(dur)
+		self:_unwatch(watcher)
 		if self.Destroyed then
 			return
 		end
-		tween(card, EASE_MED, { Position = UDim2.new(0, 300, 0, 0), GroupTransparency = 1 })
+		tw(card, e_med, { Position = UDim2.new(0, 300, 0, 0), GroupTransparency = 1 })
 		task.wait(0.25)
-		tween(holder, EASE_MED, { Size = UDim2.new(1, 0, 0, 0) })
+		tw(holder, e_med, { Size = UDim2.new(1, 0, 0, 0) })
 		task.wait(0.3)
 		holder:Destroy()
 	end)
 end
 
-function Window:CreateTab(config)
+function win:CreateTab(config)
 	config = config or {}
-	local window = self
-	local name = config.Name or "tab"
+	local w = self
+	local th = self.Theme
+	local name = config.Name or "Tab"
 
-	local tab = setmetatable({}, Tab)
-	tab.Window = window
+	local tab = setmetatable({}, pane)
+	tab.Window = w
 	tab.Name = name
 	tab.Hovered = false
-	tab._order = 1
+	tab._order = 0
 
-	local slot = create("Frame", {
+	local slot = mk("Frame", {
 		Name = name,
 		Size = UDim2.fromOffset(38, 36),
 		BackgroundTransparency = 1,
-		LayoutOrder = #window.Tabs + 1,
-		Parent = config.Bottom and window.SidebarBottom or window.Sidebar,
+		LayoutOrder = #w.Tabs + 1,
+		Parent = config.Bottom and w.SidebarBottom or w.Sidebar,
 	})
-	local pop = create("UIScale", { Scale = 0, Parent = slot })
-	task.delay(0.12 + #window.Tabs * 0.06, function()
-		tween(pop, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+	local pop = mk("UIScale", { Scale = 0, Parent = slot })
+	task.delay(0.12 + #w.Tabs * 0.06, function()
+		tw(pop, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
 	end)
 
-	local button = create("TextButton", {
+	local button = mk("TextButton", {
 		Name = "Button",
 		Size = UDim2.fromOffset(38, 36),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = th.Accent,
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
 		Parent = slot,
 	})
-	corner(button, Theme.SmallRadius)
+	rnd(button, th.SmallRadius)
 
-	local image = resolveIcon(config.Icon)
-	local icon
-	local iconProp
-	if image then
-		icon = create("ImageLabel", {
+	local img = pickicon(config.Icon)
+	local icon, iconprop
+	if img then
+		icon = mk("ImageLabel", {
 			Name = "Icon",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(20, 20),
 			BackgroundTransparency = 1,
-			Image = image,
-			ImageColor3 = config.Tint == false and Color3.new(1, 1, 1) or Theme.SubText,
+			Image = img,
+			ImageColor3 = config.Tint == false and Color3.new(1, 1, 1) or th.SubText,
 			Parent = button,
 		})
-		iconProp = config.Tint ~= false and "ImageColor3" or nil
+		iconprop = config.Tint ~= false and "ImageColor3" or nil
 	else
-		icon = create("TextLabel", {
+		icon = mk("TextLabel", {
 			Name = "Icon",
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			Font = Theme.FontBold,
+			Font = th.FontBold,
 			Text = string.upper(string.sub(name, 1, 1)),
-			TextColor3 = Theme.SubText,
+			TextColor3 = th.SubText,
 			TextSize = 15,
 			Parent = button,
 		})
-		iconProp = "TextColor3"
+		iconprop = "TextColor3"
 	end
 
-	local holder = create("Frame", {
+	local holder = mk("Frame", {
 		Name = name,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		ClipsDescendants = true,
 		Visible = false,
-		Parent = window.Content,
+		Parent = w.Content,
 	})
-	local page = create("ScrollingFrame", {
+	local page = mk("ScrollingFrame", {
 		Name = "Page",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = Theme.Accent,
+		ScrollBarImageColor3 = th.Accent,
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		Parent = holder,
 	})
-	create("UIPadding", {
+	mk("UIPadding", {
 		PaddingTop = UDim.new(0, 12),
 		PaddingBottom = UDim.new(0, 12),
 		PaddingLeft = UDim.new(0, 14),
 		PaddingRight = UDim.new(0, 14),
 		Parent = page,
 	})
-	create("UIListLayout", {
+	mk("UIListLayout", {
 		Padding = UDim.new(0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		Parent = page,
 	})
-	create("TextLabel", {
+	mk("TextLabel", {
 		Name = "Header",
 		Size = UDim2.new(1, 0, 0, 26),
 		BackgroundTransparency = 1,
-		Font = Theme.FontBold,
-		Text = name,
-		TextColor3 = Theme.Text,
+		Font = th.FontBold,
+		Text = config.Header or name,
+		TextColor3 = th.Text,
 		TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		LayoutOrder = 0,
@@ -814,197 +803,381 @@ function Window:CreateTab(config)
 	tab.Button = button
 	tab.Icon = icon
 	tab.Page = page
+	tab.Scroller = page
 	tab.Holder = holder
 
-	local function paint(color)
-		if iconProp then
-			tween(icon, EASE_FAST, { [iconProp] = color })
-		end
-	end
-
 	local function restyle()
-		local active = window.ActiveTab == tab
-		tween(button, EASE_FAST, {
-			BackgroundColor3 = Theme.Accent,
-			BackgroundTransparency = active and 0.8 or (tab.Hovered and 0.92 or 1),
+		local on = w.ActiveTab == tab
+		tw(button, e_fast, {
+			BackgroundColor3 = th.Accent,
+			BackgroundTransparency = on and 0.8 or (tab.Hovered and 0.92 or 1),
 		})
-		paint(active and Theme.Accent or (tab.Hovered and Theme.Text or Theme.SubText))
+		if iconprop then
+			tw(icon, e_fast, { [iconprop] = on and th.Accent or (tab.Hovered and th.Text or th.SubText) })
+		end
+		page.ScrollBarImageColor3 = th.Accent
 	end
 	tab._restyle = restyle
+	w:_watch(restyle)
 
 	button.MouseEnter:Connect(function()
 		tab.Hovered = true
-		window:_showTip(button, name)
+		w:_showtip(button, name)
 		restyle()
 	end)
 	button.MouseLeave:Connect(function()
 		tab.Hovered = false
-		window:_hideTip()
+		w:_hidetip()
 		restyle()
 	end)
 	button.MouseButton1Click:Connect(function()
-		window:SelectTab(tab)
-		window:_showTip(button, name)
-		if not UserInputService.MouseEnabled then
-			local token = window._tipToken
+		w:SelectTab(tab)
+		w:_showtip(button, name)
+		if not uis.MouseEnabled then
+			local token = w._tiptoken
 			task.delay(1.2, function()
-				if window._tipToken == token then
-					window:_hideTip()
+				if w._tiptoken == token then
+					w:_hidetip()
 				end
 			end)
 		end
 	end)
 
-	table.insert(window.Tabs, tab)
-	if #window.Tabs == 1 then
-		window:SelectTab(tab)
+	table.insert(w.Tabs, tab)
+	if #w.Tabs == 1 then
+		w:SelectTab(tab)
 	end
 
 	return tab
 end
 
-function Tab:_next()
-	self._order = self._order + 1
-	return self._order
+function pane:Select()
+	self.Window:SelectTab(self)
 end
 
-local function makeRow(tab, height)
-	local slot = makeSlot(tab)
-	local row = create("Frame", {
-		Name = "Row",
-		Size = UDim2.new(1, 0, 0, height),
-		BackgroundColor3 = Theme.Surface,
-		BackgroundTransparency = Theme.Glass,
-		BorderSizePixel = 0,
-		Parent = slot,
-	})
-	corner(row, Theme.SmallRadius)
-	stroke(row)
-	enter(slot, row, tab._order)
-	return row
-end
-
-local function addLabels(row, name, description, rightInset)
-	local hasDescription = description ~= nil and description ~= ""
-	local title = create("TextLabel", {
-		Name = "Title",
-		Position = UDim2.fromOffset(12, hasDescription and 7 or 0),
-		Size = UDim2.new(1, -(24 + rightInset), 0, hasDescription and 16 or row.Size.Y.Offset),
-		BackgroundTransparency = 1,
-		Font = Theme.Font,
-		Text = name,
-		TextColor3 = Theme.Text,
-		TextSize = 13,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = row,
-	})
-	local desc
-	if hasDescription then
-		desc = create("TextLabel", {
-			Name = "Description",
-			Position = UDim2.fromOffset(12, 24),
-			Size = UDim2.new(1, -(24 + rightInset), 0, 14),
-			BackgroundTransparency = 1,
-			Font = Theme.Font,
-			Text = description,
-			TextColor3 = Theme.SubText,
-			TextSize = 11,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Parent = row,
-		})
-	end
-	return title, desc
-end
-
-local function hover(row, target)
-	target = target or row
-	target.MouseEnter:Connect(function()
-		tween(row, EASE_FAST, { BackgroundColor3 = Theme.SurfaceHover })
-	end)
-	target.MouseLeave:Connect(function()
-		tween(row, EASE_FAST, { BackgroundColor3 = Theme.Surface })
-	end)
-end
-
-function Tab:CreateSection(name)
-	local holder = create("Frame", {
+function pane:CreateSection(name)
+	local w = self.Window
+	local th = w.Theme
+	local slot = newslot(self)
+	local holder = mk("Frame", {
 		Name = "Section",
 		Size = UDim2.new(1, 0, 0, 20),
 		BackgroundTransparency = 1,
-		LayoutOrder = self:_next(),
-		Parent = self.Page,
+		Parent = slot,
 	})
-	local barMark = create("Frame", {
+	local mark = mk("Frame", {
 		Size = UDim2.fromOffset(3, 12),
 		Position = UDim2.new(0, 0, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
-		BackgroundColor3 = Theme.Accent,
+		BackgroundColor3 = th.Accent,
 		BorderSizePixel = 0,
 		Parent = holder,
 	})
-	corner(barMark, UDim.new(1, 0))
-	local label = create("TextLabel", {
+	rnd(mark, UDim.new(1, 0))
+	local label = mk("TextLabel", {
 		Position = UDim2.fromOffset(10, 0),
 		Size = UDim2.new(1, -10, 1, 0),
 		BackgroundTransparency = 1,
-		Font = Theme.FontBold,
-		Text = string.upper(name or "section"),
-		TextColor3 = Theme.SubText,
+		Font = th.FontBold,
+		Text = string.upper(name or "Section"),
+		TextColor3 = th.SubText,
 		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = holder,
 	})
-	local object = { Instance = holder }
-	function object:Set(text)
+	local obj = finish(self, slot, holder, function()
+		tw(mark, e_fast, { BackgroundColor3 = th.Accent })
+	end)
+	function obj:Set(text)
 		label.Text = string.upper(text)
 	end
-	return object
+	return obj
 end
 
-function Tab:CreateLabel(config)
+function pane:CreateLabel(config)
 	if type(config) == "string" then
 		config = { Text = config }
 	end
 	config = config or {}
-	local slot = makeSlot(self)
-	local row = create("Frame", {
+	local th = self.Window.Theme
+	local slot = newslot(self)
+	local row = mk("Frame", {
 		Name = "Label",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		BackgroundColor3 = Theme.Surface,
-		BackgroundTransparency = Theme.Glass,
+		BackgroundColor3 = th.Surface,
+		BackgroundTransparency = th.Glass,
 		BorderSizePixel = 0,
 		Parent = slot,
 	})
 	enter(slot, row, self._order)
-	corner(row, Theme.SmallRadius)
-	stroke(row)
-	create("UIPadding", {
+	rnd(row, th.SmallRadius)
+	line(row)
+	mk("UIPadding", {
 		PaddingTop = UDim.new(0, 10),
 		PaddingBottom = UDim.new(0, 10),
 		PaddingLeft = UDim.new(0, 12),
 		PaddingRight = UDim.new(0, 12),
 		Parent = row,
 	})
-	local label = create("TextLabel", {
+	local label = mk("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		Font = Theme.Font,
+		Font = th.Font,
 		Text = config.Text or "",
-		TextColor3 = Theme.SubText,
+		TextColor3 = th.SubText,
 		TextSize = 12,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = row,
 	})
-	local object = { Instance = row }
-	function object:Set(text)
+	local obj = finish(self, slot, row)
+	function obj:Set(text)
 		label.Text = text
 	end
-	return object
+	return obj
 end
+
+function pane:CreateButton(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local has = config.Description ~= nil and config.Description ~= ""
+	local row, slot = newrow(self, has and 46 or 38)
+
+	local chiptext = config.ButtonText
+	if chiptext == nil then
+		chiptext = "Run"
+	end
+	if chiptext == false then
+		chiptext = nil
+	end
+	local cw = chiptext and (txs:GetTextSize(chiptext, 12, th.FontBold, Vector2.new(200, 20)).X + 24) or 0
+	local title = addlabels(th, row, config.Name or "Button", config.Description, cw > 0 and cw + 12 or 0)
+
+	local chip
+	if cw > 0 then
+		chip = mk("TextLabel", {
+			Name = "Chip",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0),
+			Size = UDim2.fromOffset(cw, 24),
+			BackgroundColor3 = th.Accent,
+			BorderSizePixel = 0,
+			Font = th.FontBold,
+			Text = chiptext,
+			TextColor3 = Color3.new(1, 1, 1),
+			TextSize = 12,
+			Parent = row,
+		})
+		rnd(chip, UDim.new(0, 6))
+	end
+
+	local bar = mk("Frame", {
+		Size = UDim2.fromOffset(3, 16),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = th.Accent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	rnd(bar, UDim.new(1, 0))
+
+	local hit = mk("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = row,
+	})
+
+	hit.MouseEnter:Connect(function()
+		tw(row, e_fast, { BackgroundColor3 = th.SurfaceHover })
+		tw(bar, e_fast, { BackgroundTransparency = 0 })
+	end)
+	hit.MouseLeave:Connect(function()
+		tw(row, e_fast, { BackgroundColor3 = th.Surface })
+		tw(bar, e_fast, { BackgroundTransparency = 1 })
+	end)
+	hit.MouseButton1Click:Connect(function()
+		flash(th, row)
+		fire(config.Callback)
+	end)
+
+	local obj = finish(self, slot, row, function()
+		tw(bar, e_fast, { BackgroundColor3 = th.Accent })
+		if chip then
+			tw(chip, e_fast, { BackgroundColor3 = th.Accent })
+		end
+	end)
+	function obj:SetName(text)
+		title.Text = text
+	end
+	return obj
+end
+
+function pane:CreateToggle(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local state = config.Default == true
+	local has = config.Description ~= nil and config.Description ~= ""
+	local row, slot = newrow(self, has and 46 or 38)
+	local title = addlabels(th, row, config.Name or "Toggle", config.Description, 52)
+
+	local onpos = UDim2.new(1, -15, 0.5, 0)
+	local offpos = UDim2.new(0, 3, 0.5, 0)
+
+	local pill = mk("Frame", {
+		Size = UDim2.fromOffset(36, 18),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		BackgroundColor3 = state and th.Accent or th.Stroke,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	rnd(pill, UDim.new(1, 0))
+
+	local knob = mk("Frame", {
+		Size = UDim2.fromOffset(12, 12),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = state and onpos or offpos,
+		BackgroundColor3 = th.Text,
+		BorderSizePixel = 0,
+		Parent = pill,
+	})
+	rnd(knob, UDim.new(1, 0))
+
+	local hit = mk("TextButton", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = row,
+	})
+	hoverfx(th, row, hit)
+
+	local obj = finish(self, slot, row, function()
+		tw(pill, e_med, { BackgroundColor3 = state and th.Accent or th.Stroke })
+	end)
+
+	local function apply(v, silent)
+		state = v
+		tw(pill, e_fast, { BackgroundColor3 = state and th.Accent or th.Stroke })
+		tw(knob, e_med, { Position = state and onpos or offpos })
+		if not silent then
+			fire(config.Callback, state)
+		end
+	end
+
+	function obj:Set(v, silent)
+		apply(v == true, silent)
+	end
+	function obj:Get()
+		return state
+	end
+	function obj:SetName(text)
+		title.Text = text
+	end
+
+	hit.MouseButton1Click:Connect(function()
+		flash(th, row)
+		apply(not state)
+	end)
+
+	return obj
+end
+
+function pane:CreateSlider(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local scroller = self.Scroller
+	local min = config.Min or 0
+	local max = config.Max or 100
+	local step = config.Increment or 1
+	local suffix = config.Suffix or ""
+	local value = math.clamp(config.Default or min, min, max)
+
+	local decimals = 0
+	local st = tostring(step)
+	local dot = string.find(st, "%.")
+	if dot then
+		decimals = #st - dot
+	end
+
+	local function fmt(v)
+		return string.format("%." .. decimals .. "f", v) .. suffix
+	end
+
+	local row, slot = newrow(self, 52)
+
+	local title = mk("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(12, 8),
+		Size = UDim2.new(1, -110, 0, 16),
+		BackgroundTransparency = 1,
+		Font = th.Font,
+		Text = config.Name or "Slider",
+		TextColor3 = th.Text,
+		TextSize = 13,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+
+	local vlabel = mk("TextLabel", {
+		Name = "Value",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 8),
+		Size = UDim2.fromOffset(90, 16),
+		BackgroundTransparency = 1,
+		Font = th.FontBold,
+		Text = fmt(value),
+		TextColor3 = th.SubText,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Parent = row,
+	})
+
+	local track = mk("Frame", {
+		Name = "Track",
+		Position = UDim2.new(0, 12, 0, 34),
+		Size = UDim2.new(1, -24, 0, 6),
+		BackgroundColor3 = th.Stroke,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	rnd(track, UDim.new(1, 0))
+
+	local r0 = (max - min) == 0 and 0 or (value - min) / (max - min)
+
+	local fill = mk("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(r0, 1),
+		BackgroundColor3 = th.Accent,
+		BorderSizePixel = 0,
+		Parent = track,
+	})
+	rnd(fill, UDim.new(1, 0))
+
+	local knob = mk("Frame", {
+		Name = "Knob",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(r0, 0.5),
+		Size = UDim2.fromOffset(12, 12),
+		BackgroundColor3 = th.Text,
+		BorderSizePixel = 0,
+		Parent = track,
+	})
+	rnd(knob, UDim.new(1, 0))
+
+	local hit = mk("TextButton", {
+		Position = UDim2.fromOffset(0, 24),
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = row,
+	})
 
 -- SUCH VIBECODING FAGTARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
