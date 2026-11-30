@@ -161,4 +161,157 @@ Library.IconIds = {
 	map = 108279805507438,
 	["message-circle"] = 103253555420242,
 }
--- oh god
+
+Library.IconIds.home = Library.IconIds.house
+Library.IconIds.settings = Library.IconIds.cog
+Library.IconIds.user = Library.IconIds["circle-user"]
+Library.IconIds.player = Library.IconIds["circle-user"]
+Library.IconIds.combat = Library.IconIds.crosshair
+Library.IconIds.visuals = Library.IconIds.eye
+
+function Library:LoadIconPack()
+	if Library.IconPack then
+		return Library.IconPack
+	end
+	local ok, pack = pcall(function()
+		return loadstring(game:HttpGet("https://raw.githubusercontent.com/Nebula-Softworks/Nebula-Icon-Library/master/LucideIcons.luau"))()
+	end)
+	if ok and type(pack) == "table" then
+		Library.IconPack = pack
+	end
+	return Library.IconPack
+end
+
+local function resolveIcon(reference)
+	if type(reference) == "number" then
+		return "rbxassetid://" .. reference
+	end
+	if type(reference) ~= "string" or reference == "" then
+		return nil
+	end
+	if string.find(reference, "rbxasset", 1, true) then
+		return reference
+	end
+	local key = string.lower(reference)
+	local id = Library.IconIds[key] or (Library.IconPack and Library.IconPack[key])
+	if id then
+		return "rbxassetid://" .. id
+	end
+	if tonumber(reference) then
+		return "rbxassetid://" .. reference
+	end
+	return nil
+end
+
+local function makeSlot(tab)
+	local slot = create("Frame", {
+		Name = "Slot",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		LayoutOrder = tab:_next(),
+		Parent = tab.Page,
+	})
+	create("UIPadding", {
+		PaddingTop = UDim.new(0, 1),
+		PaddingBottom = UDim.new(0, 1),
+		PaddingLeft = UDim.new(0, 1),
+		PaddingRight = UDim.new(0, 1),
+		Parent = slot,
+	})
+	return slot
+end
+
+local function enter(slot, inner, index)
+	inner.Position = UDim2.fromOffset(-24, 0)
+	task.delay(math.min(index, 8) * 0.035 + 0.05, function()
+		if slot.Parent then
+			tween(inner, EASE_MED, { Position = UDim2.fromOffset(0, 0) })
+		end
+	end)
+end
+
+local function ripple(window, row, position)
+	local scale = window.Scale.Scale
+	local rel = (Vector2.new(position.X, position.Y) - row.AbsolutePosition) / scale
+	local diameter = math.max(row.AbsoluteSize.X, row.AbsoluteSize.Y) / scale * 2
+	local circle = create("Frame", {
+		Name = "Ripple",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(rel.X, rel.Y),
+		Size = UDim2.fromOffset(0, 0),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 0.7,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	corner(circle, UDim.new(1, 0))
+	local running = tween(circle, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+		Size = UDim2.fromOffset(diameter, diameter),
+		BackgroundTransparency = 1,
+	})
+	running.Completed:Connect(function()
+		circle:Destroy()
+	end)
+end
+
+local Window = {}
+Window.__index = Window
+
+local Tab = {}
+Tab.__index = Tab
+
+function Window:_connect(signal, callback)
+	local connection = signal:Connect(callback)
+	table.insert(self.Connections, connection)
+	return connection
+end
+
+function Window:_showTip(button, text)
+	self._tipToken = self._tipToken + 1
+	local tip = self._tip
+	local scale = self.Scale.Scale
+	local rel = (button.AbsolutePosition - self.Main.AbsolutePosition) / scale
+	local x = rel.X + button.AbsoluteSize.X / scale + 8
+	local y = rel.Y + (button.AbsoluteSize.Y / scale - 26) / 2
+	self._tipLabel.Text = text
+	if not tip.Visible then
+		tip.Position = UDim2.fromOffset(x - 6, y)
+		tip.Visible = true
+	end
+	tween(tip, EASE_FAST, { Position = UDim2.fromOffset(x, y), BackgroundTransparency = 0 })
+	tween(self._tipStroke, EASE_FAST, { Transparency = 0 })
+	tween(self._tipLabel, EASE_FAST, { TextTransparency = 0 })
+end
+
+function Window:_hideTip()
+	local token = self._tipToken
+	local tip = self._tip
+	tween(tip, EASE_FAST, { BackgroundTransparency = 1 })
+	tween(self._tipStroke, EASE_FAST, { Transparency = 1 })
+	tween(self._tipLabel, EASE_FAST, { TextTransparency = 1 })
+	task.delay(0.16, function()
+		if self._tipToken == token and tip.Parent then
+			tip.Visible = false
+		end
+	end)
+end
+
+function Window:SetVisible(state)
+	self.Visible = state
+	if state then
+		self.Main.Visible = true
+		tween(self.Main, EASE_OPEN, { GroupTransparency = 0 })
+		tween(self.Scale, EASE_OPEN, { Scale = 1 })
+	else
+		self:_hideTip()
+		tween(self.Main, EASE_FAST, { GroupTransparency = 1 })
+		tween(self.Scale, EASE_FAST, { Scale = 0.92 })
+		task.delay(0.16, function()
+			if not self.Visible and not self.Destroyed then
+				self.Main.Visible = false
+			end
+		end)
+	end
+end
