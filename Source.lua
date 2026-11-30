@@ -1839,4 +1839,506 @@ function pane:CreateStats(config)
 		tiles[item.Name or i] = t
 	end
 
+	local obj = finish(self, slot, card, function()
+		for _, t in pairs(tiles) do
+			for _, b in ipairs(t.bars) do
+				tw(b, e_fast, { BackgroundColor3 = th.Accent })
+			end
+		end
+	end)
+
+	function obj:Push(name, value, shown)
+		local t = tiles[name]
+		if not t then
+			return
+		end
+		t.value.Text = shown or tostring(value or "--")
+		table.remove(t.history, 1)
+		table.insert(t.history, value or 0)
+		local peak = t.floor
+		for _, v in ipairs(t.history) do
+			if v > peak then
+				peak = v
+			end
+		end
+		for j, b in ipairs(t.bars) do
+			b.Size = UDim2.new(1 / n, -1, 0, math.max(2, math.floor(t.history[j] / peak * 22)))
+		end
+	end
+
+	return obj
+end
+
+function pane:CreateColumns(count)
+	count = math.max(count or 2, 2)
+	local slot = newslot(self)
+	local holder = mk("Frame", {
+		Name = "Columns",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Parent = slot,
+	})
+	enter(slot, holder, self._order)
+	mk("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = holder,
+	})
+	local made = {}
+	for i = 1, count do
+		local f = mk("Frame", {
+			Name = "Column",
+			Size = UDim2.new(1 / count, -(6 * (count - 1)) / count, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			LayoutOrder = i,
+			Parent = holder,
+		})
+		mk("UIListLayout", {
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = f,
+		})
+		made[i] = setmetatable({ Window = self.Window, Page = f, Scroller = self.Scroller, _order = 0 }, pane)
+	end
+	return table.unpack(made)
+end
+
+function lib:CreateWindow(config)
+	config = config or {}
+	local self = setmetatable({}, win)
+	self.Tabs = {}
+	self.ActiveTab = nil
+	self.Connections = {}
+	self.Visible = false
+	self.Maximized = false
+	self.Minimized = false
+	self.Destroyed = false
+	self.OnThemeChanged = config.OnThemeChanged
+	self._tiptoken = 0
+	self._watchers = {}
+	self._notifycount = 0
+
+	local th = {}
+	for k, v in pairs(base) do
+		th[k] = v
+	end
+	self.Theme = th
+
+	local title = config.Title or "Fleece UIL"
+	self.Title = title
+	local iconid = config.Icon or "rbxassetid://82106984365746"
+	local size = config.Size or UDim2.fromOffset(780, 330)
+	self._size = size
+	self.ToggleKey = config.ToggleKey
+	if self.ToggleKey == nil then
+		self.ToggleKey = Enum.KeyCode.RightShift
+	end
+
+	local themes = {}
+	for i, t in ipairs(config.Themes or lib.Presets) do
+		if i > 3 then
+			break
+		end
+		themes[i] = { Name = t.Name or ("Theme " .. i), Color = t.Color }
+	end
+	if #themes == 0 then
+		themes[1] = lib.Presets[2]
+	end
+	local start = 1
+	local want = config.DefaultTheme or "Red"
+	for i, t in ipairs(themes) do
+		if i == want or t.Name == want then
+			start = i
+		end
+	end
+	self.Themes = themes
+	self.ThemeIndex = start
+	th.Accent = themes[start].Color
+	th.AccentDim = th.Accent:Lerp(Color3.new(0, 0, 0), 0.65)
+
+	local host = gethost(config.Layer)
+	for _, c in ipairs({ plrs.LocalPlayer:WaitForChild("PlayerGui"), host }) do
+		local old = c:FindFirstChild("FleeceUIL")
+		if old then
+			old:Destroy()
+		end
+	end
+
+	local gui = mk("ScreenGui", {
+		Name = "FleeceUIL",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 100,
+		Parent = host,
+	})
+	self.Gui = gui
+
+	local main = mk("CanvasGroup", {
+		Name = "Main",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = size,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Parent = gui,
+	})
+	rnd(main, th.Radius)
+	line(main)
+	local scale = mk("UIScale", { Scale = 0.88, Parent = main })
+	self.Main = main
+	self.Scale = scale
+
+	local backdrop = mk("Frame", {
+		Name = "Backdrop",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		ZIndex = 0,
+		Parent = main,
+	})
+	self.Gradient = mk("UIGradient", {
+		Color = gradientfor(th.Accent),
+		Rotation = 45,
+		Parent = backdrop,
+	})
+
+	local bar = mk("Frame", {
+		Name = "TitleBar",
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = th.Surface,
+		BackgroundTransparency = th.Glass,
+		BorderSizePixel = 0,
+		Parent = main,
+	})
+	mk("Frame", {
+		Name = "Divider",
+		Position = UDim2.new(0, 0, 1, -1),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = th.Stroke,
+		BorderSizePixel = 0,
+		Parent = bar,
+	})
+	mk("ImageLabel", {
+		Name = "Icon",
+		Size = UDim2.fromOffset(22, 22),
+		Position = UDim2.new(0, 12, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundTransparency = 1,
+		Image = iconid,
+		Parent = bar,
+	})
+	self._titlelabel = mk("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(44, 0),
+		Size = UDim2.new(1, -230, 1, 0),
+		BackgroundTransparency = 1,
+		Font = th.FontBold,
+		Text = title,
+		TextColor3 = th.Text,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = bar,
+	})
+
+	local controls = mk("Frame", {
+		Name = "Controls",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Parent = bar,
+	})
+	mk("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = controls,
+	})
+
+	if #themes > 1 then
+		local count = #themes
+		local group = mk("Frame", {
+			Name = "Themes",
+			Size = UDim2.fromOffset(count * 12 + (count - 1) * 8 + 10, 26),
+			BackgroundTransparency = 1,
+			LayoutOrder = 1,
+			Parent = controls,
+		})
+		self._swatches = {}
+		for i, t in ipairs(themes) do
+			local on = i == self.ThemeIndex
+			local sw = mk("TextButton", {
+				Name = t.Name,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, (i - 1) * 20 + 6, 0.5, 0),
+				Size = UDim2.fromOffset(12, 12),
+				BackgroundColor3 = t.Color,
+				AutoButtonColor = false,
+				Text = "",
+				Parent = group,
+			})
+			rnd(sw, UDim.new(1, 0))
+			line(sw, t.Color:Lerp(Color3.new(0, 0, 0), 0.4), 1)
+			local dot = mk("Frame", {
+				Name = "Dot",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(5, 5),
+				BackgroundColor3 = Color3.new(0, 0, 0),
+				BackgroundTransparency = on and 0.35 or 1,
+				BorderSizePixel = 0,
+				Parent = sw,
+			})
+			rnd(dot, UDim.new(1, 0))
+			sw.MouseEnter:Connect(function()
+				if self.ThemeIndex ~= i then
+					tw(dot, e_fast, { BackgroundTransparency = 0.6 })
+				end
+			end)
+			sw.MouseLeave:Connect(function()
+				if self.ThemeIndex ~= i then
+					tw(dot, e_fast, { BackgroundTransparency = 1 })
+				end
+			end)
+			sw.MouseButton1Click:Connect(function()
+				local p = tw(sw, e_fast, { Size = UDim2.fromOffset(9, 9) })
+				p.Completed:Connect(function()
+					tw(sw, e_med, { Size = UDim2.fromOffset(12, 12) })
+				end)
+				self:SetTheme(i)
+			end)
+			self._swatches[i] = { button = sw, dot = dot }
+		end
+	end
+
+	local function ctl(order, kind)
+		local b = mk("TextButton", {
+			Name = kind,
+			Size = UDim2.fromOffset(26, 26),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			LayoutOrder = order,
+			Parent = controls,
+		})
+		rnd(b, th.SmallRadius)
+		local parts = {}
+		local function stick(w_, rot)
+			local p = mk("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(w_, 2),
+				Rotation = rot,
+				BackgroundColor3 = th.SubText,
+				BorderSizePixel = 0,
+				Parent = b,
+			})
+			rnd(p, UDim.new(1, 0))
+			table.insert(parts, { p, "BackgroundColor3" })
+		end
+		if kind == "Minimize" then
+			stick(10, 0)
+		elseif kind == "Close" then
+			stick(12, 45)
+			stick(12, -45)
+		else
+			local sq = mk("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(10, 10),
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				Parent = b,
+			})
+			rnd(sq, UDim.new(0, 2))
+			table.insert(parts, { line(sq, th.SubText, 1.5), "Color" })
+		end
+		b.MouseEnter:Connect(function()
+			tw(b, e_fast, {
+				BackgroundColor3 = kind == "Close" and th.Accent or Color3.new(1, 1, 1),
+				BackgroundTransparency = kind == "Close" and 0.65 or 0.88,
+			})
+			for _, g in ipairs(parts) do
+				tw(g[1], e_fast, { [g[2]] = th.Text })
+			end
+		end)
+		b.MouseLeave:Connect(function()
+			tw(b, e_fast, { BackgroundTransparency = 1 })
+			for _, g in ipairs(parts) do
+				tw(g[1], e_fast, { [g[2]] = th.SubText })
+			end
+		end)
+		return b
+	end
+
+	ctl(2, "Minimize").MouseButton1Click:Connect(function()
+		self:SetMinimized(not self.Minimized)
+	end)
+	ctl(3, "Maximize").MouseButton1Click:Connect(function()
+		self:SetMaximized(not self.Maximized)
+	end)
+	ctl(4, "Close").MouseButton1Click:Connect(function()
+		self:Destroy()
+	end)
+
+	local sidebar = mk("Frame", {
+		Name = "Sidebar",
+		Position = UDim2.fromOffset(0, 40),
+		Size = UDim2.new(0, 52, 1, -40),
+		BackgroundColor3 = th.Surface,
+		BackgroundTransparency = th.Glass,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		Parent = main,
+	})
+	mk("UIPadding", { PaddingTop = UDim.new(0, 12), Parent = sidebar })
+	mk("UIListLayout", {
+		FillDirection = Enum.FillDirection.Vertical,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = sidebar,
+	})
+	mk("Frame", {
+		Name = "Divider",
+		Position = UDim2.new(0, 51, 0, 40),
+		Size = UDim2.new(0, 1, 1, -40),
+		BackgroundColor3 = th.Stroke,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+		Parent = main,
+	})
+	self.Sidebar = sidebar
+
+	self.SidebarBottom = mk("Frame", {
+		Name = "SidebarBottom",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, -12),
+		Size = UDim2.new(0, 52, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = main,
+	})
+	mk("UIListLayout", {
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = self.SidebarBottom,
+	})
+
+	self.Content = mk("Frame", {
+		Name = "Content",
+		Position = UDim2.fromOffset(52, 40),
+		Size = UDim2.new(1, -52, 1, -40),
+		BackgroundTransparency = 1,
+		Parent = main,
+	})
+
+	local tip = mk("Frame", {
+		Name = "Tooltip",
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = th.Panel,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 20,
+		Parent = main,
+	})
+	rnd(tip, UDim.new(0, 6))
+	local tipstroke = line(tip, Color3.fromRGB(70, 70, 78))
+	tipstroke.Transparency = 1
+	mk("UIPadding", {
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 10),
+		Parent = tip,
+	})
+	local tiplabel = mk("TextLabel", {
+		Size = UDim2.fromOffset(0, 26),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Font = th.FontBold,
+		Text = "",
+		TextColor3 = th.Text,
+		TextSize = 12,
+		TextTransparency = 1,
+		ZIndex = 21,
+		Parent = tip,
+	})
+	self._tip = tip
+	self._tipstroke = tipstroke
+	self._tiplabel = tiplabel
+
+	self._notifybox = mk("Frame", {
+		Name = "Notifications",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -16, 1, -16),
+		Size = UDim2.new(0, 260, 1, -32),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	})
+	mk("UIListLayout", {
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		Padding = UDim.new(0, 8),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = self._notifybox,
+	})
+
+	local dragging = false
+	local dstart, spos
+
+	bar.InputBegan:Connect(function(input)
+		if ispress(input) then
+			dragging = true
+			dstart = input.Position
+			spos = main.Position
+			if self.Visible and not self.Maximized then
+				tw(scale, e_fast, { Scale = 1.012 })
+			end
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+					if self.Visible then
+						tw(scale, e_fast, { Scale = 1 })
+					end
+				end
+			end)
+		end
+	end)
+
+	self:_connect(uis.InputChanged, function(input)
+		if not ismove(input) then
+			return
+		end
+		if dragging then
+			local d = input.Position - dstart
+			main.Position = UDim2.new(spos.X.Scale, spos.X.Offset + d.X, spos.Y.Scale, spos.Y.Offset + d.Y)
+		end
+		if self._activedrag then
+			self._activedrag(input)
+		end
+	end)
+
+	self:_connect(uis.InputBegan, function(input, processed)
+		if not processed and self.ToggleKey and input.KeyCode == self.ToggleKey then
+			self:Toggle()
+		end
+	end)
+
+	self:SetVisible(true)
+
+	return self
+end
+
+return lib
+
 -- SUCH VIBECODING FAGTARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
