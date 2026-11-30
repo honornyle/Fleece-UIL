@@ -441,4 +441,21 @@ function Window:_setBody(visible)
 	self.SidebarBottom.Visible = visible
 	self.Content.Visible = visible
 end
+
+function Window:SetMaximized(state)
+	if self.Maximized == state then
+		return
+	end
+	self.Maximized = state
+	if state then
+		self.Minimized = false
+		self:_setBody(true)
+		self._restorePosition = self.Main.Position
+		tween(self.Main, EASE_MED, { Position = UDim2.fromScale(0.5, 0.5) })
+	else
+		tween(self.Main, EASE_MED, { Position = self._restorePosition })
+	end
+	self:_resize()
+end
+
 -- SUCH RETARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
