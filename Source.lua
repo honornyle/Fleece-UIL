@@ -95,7 +95,7 @@ local function isPress(input)
 		or input.UserInputType == Enum.UserInputType.Touch
 end
 
-local function isMove(input)
+local function isMove(input) -- wow i actually used my brain for this
 	return input.UserInputType == Enum.UserInputType.MouseMovement
 		or input.UserInputType == Enum.UserInputType.Touch
 end
@@ -157,7 +157,6 @@ Library.IconIds = {
 	ghost = 121912141443713,
 	layers = 92401939426051,
 	bomb = 119539352578001,
-	axe = 95479937653376,
 	map = 108279805507438,
 	["message-circle"] = 103253555420242,
 }
@@ -315,3 +314,131 @@ function Window:SetVisible(state)
 		end)
 	end
 end
+
+function Window:Toggle()
+	self:SetVisible(not self.Visible)
+end
+
+function Window:Destroy() -- issok i can jerkoff to another beautiful code tomorrow
+	if self.Destroyed then
+		return
+	end
+	self.Destroyed = true
+	for _, connection in ipairs(self.Connections) do
+		connection:Disconnect()
+	end
+	tween(self.Main, EASE_FAST, { GroupTransparency = 1 })
+	tween(self.Scale, EASE_FAST, { Scale = 0.9 })
+	task.delay(0.2, function()
+		self.Gui:Destroy()
+	end)
+end
+
+function Window:SelectTab(tab)
+	if self.ActiveTab == tab then
+		return
+	end
+	local previous = self.ActiveTab
+	self.ActiveTab = tab
+	if previous then
+		previous.Holder.Visible = false
+		previous._restyle()
+	end
+	tab.Holder.Position = UDim2.fromOffset(0, 8)
+	tab.Holder.Visible = true
+	tween(tab.Holder, EASE_FAST, { Position = UDim2.fromOffset(0, 0) })
+	local index = 0
+	for _, child in ipairs(tab.Page:GetChildren()) do
+		if child.Name == "Slot" then
+			index = index + 1
+			local inner = child:FindFirstChildWhichIsA("Frame")
+			if inner then
+				enter(child, inner, index)
+			end
+		end
+	end
+	tab._restyle()
+end
+
+function Window:_recolor(old, new)
+	for _, item in ipairs(self._pending) do
+		item.tween:Cancel()
+		item.inst[item.prop] = item.target
+	end
+	self._pending = {}
+	for _, inst in ipairs(self.Gui:GetDescendants()) do
+		if not inst:GetAttribute("Fixed") then
+			for _, prop in ipairs(ACCENT_PROPS) do
+				local ok, current = pcall(function()
+					return inst[prop]
+				end)
+				if ok and current == old then
+					local running = tween(inst, EASE_MED, { [prop] = new })
+					local item = { tween = running, inst = inst, prop = prop, target = new }
+					table.insert(self._pending, item)
+					running.Completed:Connect(function()
+						local index = table.find(self._pending, item)
+						if index then
+							table.remove(self._pending, index)
+						end
+					end)
+				end
+			end
+		end
+	end
+end
+
+function Window:_refreshSwatches()
+	if not self._swatches then
+		return
+	end
+	for index, item in ipairs(self._swatches) do
+		tween(item.dot, EASE_FAST, { BackgroundTransparency = index == self.ThemeIndex and 0.35 or 1 })
+	end
+end
+
+function Window:SetTheme(which)
+	local index
+	for i, theme in ipairs(self.Themes) do
+		if i == which or theme.Name == which then
+			index = i
+		end
+	end
+	if not index or index == self.ThemeIndex then
+		return
+	end
+	local old = Theme.Accent
+	local new = self.Themes[index].Color
+	self.ThemeIndex = index
+	Theme.Accent = new
+	Theme.AccentDim = new:Lerp(Color3.new(0, 0, 0), 0.65)
+	self:_recolor(old, new)
+	for _, tab in ipairs(self.Tabs) do
+		tab._restyle()
+	end
+	local value = create("Color3Value", { Value = old })
+	value.Changed:Connect(function(color)
+		self.Gradient.Color = gradientFor(color)
+	end)
+	local running = tween(value, EASE_OPEN, { Value = new })
+	running.Completed:Connect(function()
+		value:Destroy()
+	end)
+	self:_refreshSwatches()
+	fire(self.OnThemeChanged, self.Themes[index].Name, new)
+end
+
+function Window:_resize()
+	local target = self.Maximized and UDim2.new(1, -40, 1, -40) or self._size
+	if self.Minimized and not self.Maximized then
+		target = UDim2.new(target.X.Scale, target.X.Offset, 0, 40)
+	end
+	tween(self.Main, EASE_MED, { Size = target })
+end
+
+function Window:_setBody(visible)
+	self.Sidebar.Visible = visible
+	self.SidebarBottom.Visible = visible
+	self.Content.Visible = visible
+end
+-- SUCH RETARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
