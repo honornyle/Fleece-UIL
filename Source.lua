@@ -458,4 +458,25 @@ function Window:SetMaximized(state)
 	self:_resize()
 end
 
--- SUCH RETARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
+function Window:SetMinimized(state)
+	if self.Minimized == state then
+		return
+	end
+	if self.Maximized then
+		self:SetMaximized(false)
+	end
+	self.Minimized = state
+	if state then
+		task.delay(0.25, function()
+			if self.Minimized and not self.Destroyed then
+				self:_setBody(false)
+			end
+		end)
+	else
+		self:_setBody(true)
+	end
+	self:_resize()
+end
+
+-- also i just realized copilot has been doing my commit names omfg
+-- SUCH VIBECODING RETARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
