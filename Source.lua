@@ -1,13 +1,13 @@
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local TextService = game:GetService("TextService")
-local Players = game:GetService("Players")
-local HttpService = game:GetService("HttpService")
-local RunService = game:GetService("RunService")
+local ts = game:GetService("TweenService")
+local uis = game:GetService("UserInputService")
+local txs = game:GetService("TextService")
+local plrs = game:GetService("Players")
 
-local Library = {}
+local lib = {}
+lib.Name = "Fleece UIL Reworked"
+lib.Version = "alpha"
 
-local Theme = {
+local base = {
 	Background = Color3.fromRGB(18, 18, 20),
 	Panel = Color3.fromRGB(26, 26, 30),
 	Surface = Color3.fromRGB(0, 0, 0),
@@ -24,95 +24,89 @@ local Theme = {
 	SmallRadius = UDim.new(0, 8),
 }
 
-Library.Theme = Theme
-
-Library.Themes = {
+lib.Presets = {
 	{ Name = "Yellow", Color = Color3.fromRGB(245, 197, 24) },
 	{ Name = "Red", Color = Color3.fromRGB(255, 35, 35) },
 	{ Name = "Blue", Color = Color3.fromRGB(47, 107, 255) },
 }
 
-local ACCENT_PROPS = { "BackgroundColor3", "TextColor3", "ImageColor3", "ScrollBarImageColor3", "Color" }
-
-local function gradientFor(base)
+local function gradientfor(c)
 	local black = Color3.new(0, 0, 0)
 	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, base:Lerp(black, 0.38)),
-		ColorSequenceKeypoint.new(0.14, base:Lerp(black, 0.68)),
-		ColorSequenceKeypoint.new(0.34, base:Lerp(black, 0.86)),
-		ColorSequenceKeypoint.new(0.6, base:Lerp(black, 0.95)),
+		ColorSequenceKeypoint.new(0, c:Lerp(black, 0.38)),
+		ColorSequenceKeypoint.new(0.14, c:Lerp(black, 0.68)),
+		ColorSequenceKeypoint.new(0.34, c:Lerp(black, 0.86)),
+		ColorSequenceKeypoint.new(0.6, c:Lerp(black, 0.95)),
 		ColorSequenceKeypoint.new(1, black),
 	})
 end
 
-local EASE_OPEN = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local EASE_MED = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local EASE_FAST = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local EASE_DRAG = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local e_open = TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local e_med = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local e_fast = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local e_drag = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
-local function create(class, props)
+local function mk(class, props)
 	local inst = Instance.new(class)
-	local parent = props.Parent
-	for key, value in pairs(props) do
-		if key ~= "Parent" then
-			inst[key] = value
+	local par = props.Parent
+	for k, v in pairs(props) do
+		if k ~= "Parent" then
+			inst[k] = v
 		end
 	end
-	if parent then
-		inst.Parent = parent
+	if par then
+		inst.Parent = par
 	end
 	return inst
 end
 
-local function tween(inst, info, props)
-	local t = TweenService:Create(inst, info, props)
+local function tw(inst, info, goal)
+	local t = ts:Create(inst, info, goal)
 	t:Play()
 	return t
 end
 
-local function corner(parent, radius)
-	return create("UICorner", { CornerRadius = radius or Theme.SmallRadius, Parent = parent })
+local function rnd(parent, r)
+	return mk("UICorner", { CornerRadius = r or UDim.new(0, 8), Parent = parent })
 end
 
-local function stroke(parent, color, thickness, transparency)
-	return create("UIStroke", {
+local function line(parent, color, thick, trans)
+	return mk("UIStroke", {
 		Color = color or Color3.new(1, 1, 1),
-		Thickness = thickness or 1,
-		Transparency = transparency or (color and 0 or 0.88),
+		Thickness = thick or 1,
+		Transparency = trans or (color and 0 or 0.88),
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = parent,
 	})
 end
 
-local function fire(callback, ...)
-	if type(callback) == "function" then
-		task.spawn(callback, ...)
+local function fire(cb, ...)
+	if type(cb) == "function" then
+		task.spawn(cb, ...)
 	end
 end
 
-local function isPress(input)
-	return input.UserInputType == Enum.UserInputType.MouseButton1
-		or input.UserInputType == Enum.UserInputType.Touch
+local function ispress(i)
+	return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
 end
 
-local function isMove(input) -- wow i actually used my brain for this
-	return input.UserInputType == Enum.UserInputType.MouseMovement
-		or input.UserInputType == Enum.UserInputType.Touch
+local function ismove(i)
+	return i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch
 end
 
-local function getParent(layer)
+local function gethost(layer)
 	if layer == "Hidden" then
-		local ok, result = pcall(function()
+		local ok, res = pcall(function()
 			return (gethui and gethui()) or game:GetService("CoreGui")
 		end)
-		if ok and result then
-			return result
+		if ok and res then
+			return res
 		end
 	end
-	return Players.LocalPlayer:WaitForChild("PlayerGui")
+	return plrs.LocalPlayer:WaitForChild("PlayerGui")
 end
 
-Library.IconIds = {
+lib.IconIds = {
 	house = 127889862453151,
 	crosshair = 114929017287945,
 	eye = 139722329189430,
@@ -161,152 +155,264 @@ Library.IconIds = {
 	["message-circle"] = 103253555420242,
 }
 
-Library.IconIds.home = Library.IconIds.house
-Library.IconIds.settings = Library.IconIds.cog
-Library.IconIds.user = Library.IconIds["circle-user"]
-Library.IconIds.player = Library.IconIds["circle-user"]
-Library.IconIds.combat = Library.IconIds.crosshair
-Library.IconIds.visuals = Library.IconIds.eye
+lib.IconIds.home = lib.IconIds.house
+lib.IconIds.settings = lib.IconIds.cog
+lib.IconIds.user = lib.IconIds["circle-user"]
+lib.IconIds.player = lib.IconIds["circle-user"]
+lib.IconIds.combat = lib.IconIds.crosshair
+lib.IconIds.visuals = lib.IconIds.eye
 
-function Library:LoadIconPack()
-	if Library.IconPack then
-		return Library.IconPack
+function lib:LoadIconPack()
+	if lib.IconPack then
+		return lib.IconPack
 	end
 	local ok, pack = pcall(function()
 		return loadstring(game:HttpGet("https://raw.githubusercontent.com/Nebula-Softworks/Nebula-Icon-Library/master/LucideIcons.luau"))()
 	end)
 	if ok and type(pack) == "table" then
-		Library.IconPack = pack
+		lib.IconPack = pack
 	end
-	return Library.IconPack
+	return lib.IconPack
 end
 
-local function resolveIcon(reference)
-	if type(reference) == "number" then
-		return "rbxassetid://" .. reference
+local function pickicon(ref)
+	if type(ref) == "number" then
+		return "rbxassetid://" .. ref
 	end
-	if type(reference) ~= "string" or reference == "" then
+	if type(ref) ~= "string" or ref == "" then
 		return nil
 	end
-	if string.find(reference, "rbxasset", 1, true) then
-		return reference
+	if string.find(ref, "rbx", 1, true) or string.find(ref, "http", 1, true) then
+		return ref
 	end
-	local key = string.lower(reference)
-	local id = Library.IconIds[key] or (Library.IconPack and Library.IconPack[key])
+	local key = string.lower(ref)
+	local id = lib.IconIds[key] or (lib.IconPack and lib.IconPack[key])
 	if id then
 		return "rbxassetid://" .. id
 	end
-	if tonumber(reference) then
-		return "rbxassetid://" .. reference
+	if tonumber(ref) then
+		return "rbxassetid://" .. ref
 	end
 	return nil
 end
 
-local function makeSlot(tab)
-	local slot = create("Frame", {
+local win = {}
+win.__index = win
+
+local pane = {}
+pane.__index = pane
+
+local function newslot(p)
+	p._order = p._order + 1
+	return mk("Frame", {
 		Name = "Slot",
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		LayoutOrder = tab:_next(),
-		Parent = tab.Page,
+		LayoutOrder = p._order,
+		Parent = p.Page,
 	})
-	create("UIPadding", {
-		PaddingTop = UDim.new(0, 1),
-		PaddingBottom = UDim.new(0, 1),
-		PaddingLeft = UDim.new(0, 1),
-		PaddingRight = UDim.new(0, 1),
-		Parent = slot,
-	})
-	return slot
 end
 
-local function enter(slot, inner, index)
+local function enter(slot, inner, idx)
 	inner.Position = UDim2.fromOffset(-24, 0)
-	task.delay(math.min(index, 8) * 0.035 + 0.05, function()
-		if slot.Parent then
-			tween(inner, EASE_MED, { Position = UDim2.fromOffset(0, 0) })
+	task.delay(math.min(idx, 8) * 0.035 + 0.05, function()
+		if slot.Parent and inner.Parent then
+			tw(inner, e_med, { Position = UDim2.fromOffset(0, 0) })
 		end
 	end)
 end
 
-local function ripple(window, row, position)
-	local scale = window.Scale.Scale
-	local rel = (Vector2.new(position.X, position.Y) - row.AbsolutePosition) / scale
-	local diameter = math.max(row.AbsoluteSize.X, row.AbsoluteSize.Y) / scale * 2
-	local circle = create("Frame", {
-		Name = "Ripple",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(rel.X, rel.Y),
-		Size = UDim2.fromOffset(0, 0),
-		BackgroundColor3 = Theme.Accent,
-		BackgroundTransparency = 0.7,
+local function newrow(p, height)
+	local th = p.Window.Theme
+	local slot = newslot(p)
+	local row = mk("Frame", {
+		Name = "Row",
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = th.Surface,
+		BackgroundTransparency = th.Glass,
 		BorderSizePixel = 0,
+		Parent = slot,
+	})
+	rnd(row, th.SmallRadius)
+	line(row)
+	enter(slot, row, p._order)
+	return row, slot
+end
+
+local function finish(p, slot, row, refresh)
+	local w = p.Window
+	local obj = { Instance = row, Slot = slot }
+	if refresh then
+		w:_watch(refresh)
+	end
+	function obj:SetVisible(v)
+		slot.Visible = v
+	end
+	function obj:Destroy()
+		if refresh then
+			w:_unwatch(refresh)
+		end
+		slot:Destroy()
+	end
+	return obj
+end
+
+local function addlabels(th, row, name, desc, inset)
+	local has = desc ~= nil and desc ~= ""
+	local title = mk("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(12, has and 7 or 0),
+		Size = UDim2.new(1, -(24 + inset), 0, has and 16 or row.Size.Y.Offset),
+		BackgroundTransparency = 1,
+		Font = th.Font,
+		Text = name,
+		TextColor3 = th.Text,
+		TextSize = 13,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = row,
 	})
-	corner(circle, UDim.new(1, 0))
-	local running = tween(circle, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
-		Size = UDim2.fromOffset(diameter, diameter),
-		BackgroundTransparency = 1,
-	})
-	running.Completed:Connect(function()
-		circle:Destroy()
+	local sub
+	if has then
+		sub = mk("TextLabel", {
+			Name = "Description",
+			Position = UDim2.fromOffset(12, 24),
+			Size = UDim2.new(1, -(24 + inset), 0, 14),
+			BackgroundTransparency = 1,
+			Font = th.Font,
+			Text = desc,
+			TextColor3 = th.SubText,
+			TextSize = 11,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Parent = row,
+		})
+	end
+	return title, sub
+end
+
+local function hoverfx(th, row, target)
+	target = target or row
+	target.MouseEnter:Connect(function()
+		tw(row, e_fast, { BackgroundColor3 = th.SurfaceHover })
+	end)
+	target.MouseLeave:Connect(function()
+		tw(row, e_fast, { BackgroundColor3 = th.Surface })
 	end)
 end
 
-local Window = {}
-Window.__index = Window
-
-local Tab = {}
-Tab.__index = Tab
-
-function Window:_connect(signal, callback)
-	local connection = signal:Connect(callback)
-	table.insert(self.Connections, connection)
-	return connection
+local function flash(th, row)
+	local f = mk("Frame", {
+		Name = "Flash",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = th.Accent,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Parent = row,
+	})
+	rnd(f, th.SmallRadius)
+	local t = tw(f, e_med, { BackgroundTransparency = 1 })
+	t.Completed:Connect(function()
+		f:Destroy()
+	end)
 end
 
-function Window:_showTip(button, text)
-	self._tipToken = self._tipToken + 1
+local function txt(th, parent, text, pos, size, tsz, bold, color)
+	return mk("TextLabel", {
+		Position = pos,
+		Size = size,
+		BackgroundTransparency = 1,
+		Font = bold and th.FontBold or th.Font,
+		Text = text,
+		TextColor3 = color or th.Text,
+		TextSize = tsz,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = parent,
+	})
+end
+
+local function cardframe(th, parent, height)
+	local c = mk("Frame", {
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = th.Surface,
+		BackgroundTransparency = th.Glass,
+		BorderSizePixel = 0,
+		Parent = parent,
+	})
+	rnd(c, UDim.new(0, 10))
+	line(c)
+	return c
+end
+
+function win:_connect(signal, fn)
+	local c = signal:Connect(fn)
+	table.insert(self.Connections, c)
+	return c
+end
+
+function win:_watch(fn)
+	table.insert(self._watchers, fn)
+	return fn
+end
+
+function win:_unwatch(fn)
+	local i = table.find(self._watchers, fn)
+	if i then
+		table.remove(self._watchers, i)
+	end
+end
+
+function win:_paint()
+	for _, fn in ipairs(self._watchers) do
+		local ok, err = pcall(fn)
+		if not ok then
+			warn("[fleece uil] repaint failed: " .. tostring(err))
+		end
+	end
+end
+
+function win:_showtip(button, text)
+	self._tiptoken = self._tiptoken + 1
 	local tip = self._tip
-	local scale = self.Scale.Scale
-	local rel = (button.AbsolutePosition - self.Main.AbsolutePosition) / scale
-	local x = rel.X + button.AbsoluteSize.X / scale + 8
-	local y = rel.Y + (button.AbsoluteSize.Y / scale - 26) / 2
-	self._tipLabel.Text = text
+	local sc = self.Scale.Scale
+	local rel = (button.AbsolutePosition - self.Main.AbsolutePosition) / sc
+	local x = rel.X + button.AbsoluteSize.X / sc + 8
+	local y = rel.Y + (button.AbsoluteSize.Y / sc - 26) / 2
+	self._tiplabel.Text = text
 	if not tip.Visible then
 		tip.Position = UDim2.fromOffset(x - 6, y)
 		tip.Visible = true
 	end
-	tween(tip, EASE_FAST, { Position = UDim2.fromOffset(x, y), BackgroundTransparency = 0 })
-	tween(self._tipStroke, EASE_FAST, { Transparency = 0 })
-	tween(self._tipLabel, EASE_FAST, { TextTransparency = 0 })
+	tw(tip, e_fast, { Position = UDim2.fromOffset(x, y), BackgroundTransparency = 0 })
+	tw(self._tipstroke, e_fast, { Transparency = 0 })
+	tw(self._tiplabel, e_fast, { TextTransparency = 0 })
 end
 
-function Window:_hideTip()
-	local token = self._tipToken
+function win:_hidetip()
+	local token = self._tiptoken
 	local tip = self._tip
-	tween(tip, EASE_FAST, { BackgroundTransparency = 1 })
-	tween(self._tipStroke, EASE_FAST, { Transparency = 1 })
-	tween(self._tipLabel, EASE_FAST, { TextTransparency = 1 })
+	tw(tip, e_fast, { BackgroundTransparency = 1 })
+	tw(self._tipstroke, e_fast, { Transparency = 1 })
+	tw(self._tiplabel, e_fast, { TextTransparency = 1 })
 	task.delay(0.16, function()
-		if self._tipToken == token and tip.Parent then
+		if self._tiptoken == token and tip.Parent then
 			tip.Visible = false
 		end
 	end)
 end
 
-function Window:SetVisible(state)
+function win:SetVisible(state)
 	self.Visible = state
 	if state then
 		self.Main.Visible = true
-		tween(self.Main, EASE_OPEN, { GroupTransparency = 0 })
-		tween(self.Scale, EASE_OPEN, { Scale = 1 })
+		tw(self.Main, e_open, { GroupTransparency = 0 })
+		tw(self.Scale, e_open, { Scale = 1 })
 	else
-		self:_hideTip()
-		tween(self.Main, EASE_FAST, { GroupTransparency = 1 })
-		tween(self.Scale, EASE_FAST, { Scale = 0.92 })
+		self:_hidetip()
+		tw(self.Main, e_fast, { GroupTransparency = 1 })
+		tw(self.Scale, e_fast, { Scale = 0.92 })
 		task.delay(0.16, function()
 			if not self.Visible and not self.Destroyed then
 				self.Main.Visible = false
@@ -315,45 +421,63 @@ function Window:SetVisible(state)
 	end
 end
 
-function Window:Toggle()
+function win:Toggle()
 	self:SetVisible(not self.Visible)
 end
 
-function Window:Destroy() -- issok i can jerkoff to another beautiful code tomorrow
+function win:SetToggleKey(key)
+	self.ToggleKey = key
+end
+
+function win:SetTitle(text)
+	self.Title = text
+	self._titlelabel.Text = text
+end
+
+function win:Destroy()
 	if self.Destroyed then
 		return
 	end
 	self.Destroyed = true
-	for _, connection in ipairs(self.Connections) do
-		connection:Disconnect()
+	for _, c in ipairs(self.Connections) do
+		c:Disconnect()
 	end
-	tween(self.Main, EASE_FAST, { GroupTransparency = 1 })
-	tween(self.Scale, EASE_FAST, { Scale = 0.9 })
+	self._watchers = {}
+	tw(self.Main, e_fast, { GroupTransparency = 1 })
+	tw(self.Scale, e_fast, { Scale = 0.9 })
 	task.delay(0.2, function()
 		self.Gui:Destroy()
 	end)
 end
 
-function Window:SelectTab(tab)
-	if self.ActiveTab == tab then
+function win:SelectTab(tab)
+	if type(tab) == "string" then
+		for _, t in ipairs(self.Tabs) do
+			if t.Name == tab then
+				tab = t
+				break
+			end
+		end
+	end
+	if type(tab) ~= "table" or self.ActiveTab == tab then
 		return
 	end
-	local previous = self.ActiveTab
+	local prev = self.ActiveTab
 	self.ActiveTab = tab
-	if previous then
-		previous.Holder.Visible = false
-		previous._restyle()
+	if prev then
+		prev.Holder.Visible = false
+		prev._restyle()
 	end
 	tab.Holder.Position = UDim2.fromOffset(0, 8)
 	tab.Holder.Visible = true
-	tween(tab.Holder, EASE_FAST, { Position = UDim2.fromOffset(0, 0) })
-	local index = 0
+	tw(tab.Holder, e_fast, { Position = UDim2.fromOffset(0, 0) })
+	local n = 0
 	for _, child in ipairs(tab.Page:GetChildren()) do
 		if child.Name == "Slot" then
-			index = index + 1
-			local inner = child:FindFirstChildWhichIsA("Frame")
+			n = n + 1
+			local inner = child:FindFirstChildWhichIsA("GuiObject")
 			if inner then
-				enter(child, inner, index)
+				enter(child, inner, n)
 			end
 		end
 	end
