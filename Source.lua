@@ -478,5 +478,409 @@ function Window:SetMinimized(state)
 	self:_resize()
 end
 
--- also i just realized copilot has been doing my commit names omfg
--- SUCH VIBECODING RETARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
+function Window:Notify(config)
+	config = config or {}
+	local duration = config.Duration or 4
+	local title = config.Title or "notice"
+	local content = config.Content or ""
+	local textHeight = 0
+	if content ~= "" then
+		textHeight = TextService:GetTextSize(content, 12, Theme.Font, Vector2.new(232, 1000)).Y
+	end
+	local height = 14 + 16 + (content ~= "" and (4 + textHeight) or 0) + 16
+
+	self._notifyCount = self._notifyCount + 1
+
+	local active = {}
+	for _, child in ipairs(self._notifyContainer:GetChildren()) do
+		if child:IsA("Frame") then
+			table.insert(active, child)
+		end
+	end
+	table.sort(active, function(a, b)
+		return a.LayoutOrder < b.LayoutOrder
+	end)
+	while #active >= 4 do
+		table.remove(active, 1):Destroy()
+	end
+
+	local holder = create("Frame", {
+		Name = "NotificationHolder",
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundTransparency = 1,
+		LayoutOrder = self._notifyCount,
+		Parent = self._notifyContainer,
+	})
+
+	local card = create("CanvasGroup", {
+		Name = "Notification",
+		Size = UDim2.new(1, 0, 0, height),
+		Position = UDim2.new(0, 300, 0, 0),
+		BackgroundColor3 = Theme.Panel,
+		BorderSizePixel = 0,
+		GroupTransparency = 1,
+		Parent = holder,
+	})
+	corner(card, Theme.SmallRadius)
+	stroke(card)
+
+	create("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(14, 10),
+		Size = UDim2.new(1, -28, 0, 16),
+		BackgroundTransparency = 1,
+		Font = Theme.FontBold,
+		Text = title,
+		TextColor3 = Theme.Text,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = card,
+	})
+
+	if content ~= "" then
+		create("TextLabel", {
+			Name = "Content",
+			Position = UDim2.fromOffset(14, 30),
+			Size = UDim2.new(1, -28, 0, textHeight),
+			BackgroundTransparency = 1,
+			Font = Theme.Font,
+			Text = content,
+			TextColor3 = Theme.SubText,
+			TextSize = 12,
+			TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Parent = card,
+		})
+	end
+
+	local bar = create("Frame", {
+		Name = "Progress",
+		Position = UDim2.new(0, 0, 1, -2),
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		Parent = card,
+	})
+
+	tween(holder, EASE_MED, { Size = UDim2.new(1, 0, 0, height) })
+	tween(card, EASE_MED, { Position = UDim2.new(0, 0, 0, 0), GroupTransparency = 0 })
+	tween(bar, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) })
+
+	task.spawn(function()
+		task.wait(duration)
+		if self.Destroyed then
+			return
+		end
+		tween(card, EASE_MED, { Position = UDim2.new(0, 300, 0, 0), GroupTransparency = 1 })
+		task.wait(0.25)
+		tween(holder, EASE_MED, { Size = UDim2.new(1, 0, 0, 0) })
+		task.wait(0.3)
+		holder:Destroy()
+	end)
+end
+
+function Window:CreateTab(config)
+	config = config or {}
+	local window = self
+	local name = config.Name or "tab"
+
+	local tab = setmetatable({}, Tab)
+	tab.Window = window
+	tab.Name = name
+	tab.Hovered = false
+	tab._order = 1
+
+	local slot = create("Frame", {
+		Name = name,
+		Size = UDim2.fromOffset(38, 36),
+		BackgroundTransparency = 1,
+		LayoutOrder = #window.Tabs + 1,
+		Parent = config.Bottom and window.SidebarBottom or window.Sidebar,
+	})
+	local pop = create("UIScale", { Scale = 0, Parent = slot })
+	task.delay(0.12 + #window.Tabs * 0.06, function()
+		tween(pop, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 })
+	end)
+
+	local button = create("TextButton", {
+		Name = "Button",
+		Size = UDim2.fromOffset(38, 36),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		Parent = slot,
+	})
+	corner(button, Theme.SmallRadius)
+
+	local image = resolveIcon(config.Icon)
+	local icon
+	local iconProp
+	if image then
+		icon = create("ImageLabel", {
+			Name = "Icon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(20, 20),
+			BackgroundTransparency = 1,
+			Image = image,
+			ImageColor3 = config.Tint == false and Color3.new(1, 1, 1) or Theme.SubText,
+			Parent = button,
+		})
+		iconProp = config.Tint ~= false and "ImageColor3" or nil
+	else
+		icon = create("TextLabel", {
+			Name = "Icon",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Font = Theme.FontBold,
+			Text = string.upper(string.sub(name, 1, 1)),
+			TextColor3 = Theme.SubText,
+			TextSize = 15,
+			Parent = button,
+		})
+		iconProp = "TextColor3"
+	end
+
+	local holder = create("Frame", {
+		Name = name,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		Visible = false,
+		Parent = window.Content,
+	})
+	local page = create("ScrollingFrame", {
+		Name = "Page",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.Accent,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Parent = holder,
+	})
+	create("UIPadding", {
+		PaddingTop = UDim.new(0, 12),
+		PaddingBottom = UDim.new(0, 12),
+		PaddingLeft = UDim.new(0, 14),
+		PaddingRight = UDim.new(0, 14),
+		Parent = page,
+	})
+	create("UIListLayout", {
+		Padding = UDim.new(0, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = page,
+	})
+	create("TextLabel", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 26),
+		BackgroundTransparency = 1,
+		Font = Theme.FontBold,
+		Text = name,
+		TextColor3 = Theme.Text,
+		TextSize = 20,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 0,
+		Parent = page,
+	})
+
+	tab.Button = button
+	tab.Icon = icon
+	tab.Page = page
+	tab.Holder = holder
+
+	local function paint(color)
+		if iconProp then
+			tween(icon, EASE_FAST, { [iconProp] = color })
+		end
+	end
+
+	local function restyle()
+		local active = window.ActiveTab == tab
+		tween(button, EASE_FAST, {
+			BackgroundColor3 = Theme.Accent,
+			BackgroundTransparency = active and 0.8 or (tab.Hovered and 0.92 or 1),
+		})
+		paint(active and Theme.Accent or (tab.Hovered and Theme.Text or Theme.SubText))
+	end
+	tab._restyle = restyle
+
+	button.MouseEnter:Connect(function()
+		tab.Hovered = true
+		window:_showTip(button, name)
+		restyle()
+	end)
+	button.MouseLeave:Connect(function()
+		tab.Hovered = false
+		window:_hideTip()
+		restyle()
+	end)
+	button.MouseButton1Click:Connect(function()
+		window:SelectTab(tab)
+		window:_showTip(button, name)
+		if not UserInputService.MouseEnabled then
+			local token = window._tipToken
+			task.delay(1.2, function()
+				if window._tipToken == token then
+					window:_hideTip()
+				end
+			end)
+		end
+	end)
+
+	table.insert(window.Tabs, tab)
+	if #window.Tabs == 1 then
+		window:SelectTab(tab)
+	end
+
+	return tab
+end
+
+function Tab:_next()
+	self._order = self._order + 1
+	return self._order
+end
+
+local function makeRow(tab, height)
+	local slot = makeSlot(tab)
+	local row = create("Frame", {
+		Name = "Row",
+		Size = UDim2.new(1, 0, 0, height),
+		BackgroundColor3 = Theme.Surface,
+		BackgroundTransparency = Theme.Glass,
+		BorderSizePixel = 0,
+		Parent = slot,
+	})
+	corner(row, Theme.SmallRadius)
+	stroke(row)
+	enter(slot, row, tab._order)
+	return row
+end
+
+local function addLabels(row, name, description, rightInset)
+	local hasDescription = description ~= nil and description ~= ""
+	local title = create("TextLabel", {
+		Name = "Title",
+		Position = UDim2.fromOffset(12, hasDescription and 7 or 0),
+		Size = UDim2.new(1, -(24 + rightInset), 0, hasDescription and 16 or row.Size.Y.Offset),
+		BackgroundTransparency = 1,
+		Font = Theme.Font,
+		Text = name,
+		TextColor3 = Theme.Text,
+		TextSize = 13,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+	local desc
+	if hasDescription then
+		desc = create("TextLabel", {
+			Name = "Description",
+			Position = UDim2.fromOffset(12, 24),
+			Size = UDim2.new(1, -(24 + rightInset), 0, 14),
+			BackgroundTransparency = 1,
+			Font = Theme.Font,
+			Text = description,
+			TextColor3 = Theme.SubText,
+			TextSize = 11,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Parent = row,
+		})
+	end
+	return title, desc
+end
+
+local function hover(row, target)
+	target = target or row
+	target.MouseEnter:Connect(function()
+		tween(row, EASE_FAST, { BackgroundColor3 = Theme.SurfaceHover })
+	end)
+	target.MouseLeave:Connect(function()
+		tween(row, EASE_FAST, { BackgroundColor3 = Theme.Surface })
+	end)
+end
+
+function Tab:CreateSection(name)
+	local holder = create("Frame", {
+		Name = "Section",
+		Size = UDim2.new(1, 0, 0, 20),
+		BackgroundTransparency = 1,
+		LayoutOrder = self:_next(),
+		Parent = self.Page,
+	})
+	local barMark = create("Frame", {
+		Size = UDim2.fromOffset(3, 12),
+		Position = UDim2.new(0, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		Parent = holder,
+	})
+	corner(barMark, UDim.new(1, 0))
+	local label = create("TextLabel", {
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -10, 1, 0),
+		BackgroundTransparency = 1,
+		Font = Theme.FontBold,
+		Text = string.upper(name or "section"),
+		TextColor3 = Theme.SubText,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = holder,
+	})
+	local object = { Instance = holder }
+	function object:Set(text)
+		label.Text = string.upper(text)
+	end
+	return object
+end
+
+function Tab:CreateLabel(config)
+	if type(config) == "string" then
+		config = { Text = config }
+	end
+	config = config or {}
+	local slot = makeSlot(self)
+	local row = create("Frame", {
+		Name = "Label",
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Surface,
+		BackgroundTransparency = Theme.Glass,
+		BorderSizePixel = 0,
+		Parent = slot,
+	})
+	enter(slot, row, self._order)
+	corner(row, Theme.SmallRadius)
+	stroke(row)
+	create("UIPadding", {
+		PaddingTop = UDim.new(0, 10),
+		PaddingBottom = UDim.new(0, 10),
+		PaddingLeft = UDim.new(0, 12),
+		PaddingRight = UDim.new(0, 12),
+		Parent = row,
+	})
+	local label = create("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Font = Theme.Font,
+		Text = config.Text or "",
+		TextColor3 = Theme.SubText,
+		TextSize = 12,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+	local object = { Instance = row }
+	function object:Set(text)
+		label.Text = text
+	end
+	return object
+end
+
+-- SUCH VIBECODING FAGTARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
