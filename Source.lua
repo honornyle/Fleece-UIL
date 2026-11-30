@@ -1180,4 +1180,663 @@ function pane:CreateSlider(config)
 		Parent = row,
 	})
 
+	local obj = finish(self, slot, row, function()
+		tw(fill, e_fast, { BackgroundColor3 = th.Accent })
+	end)
+
+	local function render(v, smooth)
+		local r = (max - min) == 0 and 0 or (v - min) / (max - min)
+		vlabel.Text = fmt(v)
+		if smooth then
+			tw(fill, e_drag, { Size = UDim2.fromScale(r, 1) })
+			tw(knob, e_drag, { Position = UDim2.fromScale(r, 0.5) })
+		else
+			fill.Size = UDim2.fromScale(r, 1)
+			knob.Position = UDim2.fromScale(r, 0.5)
+		end
+	end
+
+	local function setv(v, silent, smooth)
+		v = math.floor((v - min) / step + 0.5) * step + min
+		v = math.clamp(v, min, max)
+		v = tonumber(string.format("%." .. decimals .. "f", v))
+		if v == value then
+			return
+		end
+		value = v
+		render(value, smooth)
+		if not silent then
+			fire(config.Callback, value)
+		end
+	end
+
+	function obj:Set(v, silent)
+		setv(v, silent, true)
+	end
+	function obj:Get()
+		return value
+	end
+	function obj:SetName(text)
+		title.Text = text
+	end
+
+	local function fromInput(input)
+		local r = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+		setv(min + (max - min) * r, false, false)
+	end
+
+	hit.InputBegan:Connect(function(input)
+		if ispress(input) then
+			w._activedrag = fromInput
+			if scroller then
+				scroller.ScrollingEnabled = false
+			end
+			tw(knob, e_fast, { Size = UDim2.fromOffset(16, 16) })
+			fromInput(input)
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					if w._activedrag == fromInput then
+						w._activedrag = nil
+					end
+					if scroller then
+						scroller.ScrollingEnabled = true
+					end
+					tw(knob, e_fast, { Size = UDim2.fromOffset(12, 12) })
+				end
+			end)
+		end
+	end)
+
+	hoverfx(th, row, hit)
+
+	return obj
+end
+
+function pane:CreateDropdown(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local opts = config.Options or {}
+	local picked = config.Default
+	local isopen = false
+	local btns = {}
+
+	local row, slot = newrow(self, 38)
+	addlabels(th, row, config.Name or "Dropdown", nil, 150)
+
+	local cur = mk("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -34, 0, 0),
+		Size = UDim2.fromOffset(120, 38),
+		BackgroundTransparency = 1,
+		Font = th.Font,
+		Text = picked ~= nil and tostring(picked) or "Select",
+		TextColor3 = th.SubText,
+		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Parent = row,
+	})
+
+	local sign = mk("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -20, 0, 19),
+		Size = UDim2.fromOffset(16, 38),
+		BackgroundTransparency = 1,
+		Font = th.FontBold,
+		Text = "+",
+		TextColor3 = th.Accent,
+		TextSize = 16,
+		Parent = row,
+	})
+
+	local list = mk("ScrollingFrame", {
+		Position = UDim2.fromOffset(0, 42),
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 2,
+		ScrollBarImageColor3 = th.Accent,
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Parent = row,
+	})
+	mk("UIPadding", {
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+		Parent = list,
+	})
+	mk("UIListLayout", {
+		Padding = UDim.new(0, 4),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = list,
+	})
+
+	local head = mk("TextButton", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundTransparency = 1,
+		Text = "",
+		Parent = row,
+	})
+	hoverfx(th, row, head)
+
+	local function lh()
+		local n = math.min(#opts, 5)
+		if n == 0 then
+			return 0
+		end
+		return n * 26 + (n - 1) * 4
+	end
+
+	local function resize()
+		local h = lh()
+		tw(row, e_med, { Size = UDim2.new(1, 0, 0, isopen and (42 + h + 8) or 38) })
+		tw(list, e_med, { Size = UDim2.new(1, 0, 0, isopen and h or 0) })
+	end
+
+	local function paint()
+		tw(sign, e_fast, { TextColor3 = th.Accent })
+		list.ScrollBarImageColor3 = th.Accent
+		for opt, b in pairs(btns) do
+			local on = opt == picked
+			tw(b, e_fast, {
+				BackgroundColor3 = th.Accent,
+				BackgroundTransparency = on and 0.85 or 1,
+				TextColor3 = on and th.Accent or th.SubText,
+			})
+		end
+	end
+
+	local function pick(opt, silent)
+		picked = opt
+		cur.Text = opt ~= nil and tostring(opt) or "Select"
+		paint()
+		if not silent then
+			fire(config.Callback, opt)
+		end
+	end
+
+	local function setopen(v)
+		isopen = v
+		sign.Text = v and "-" or "+"
+		resize()
+	end
+
+	local function build()
+		for _, b in pairs(btns) do
+			b:Destroy()
+		end
+		btns = {}
+		for i, opt in ipairs(opts) do
+			local on = opt == picked
+			local b = mk("TextButton", {
+				Size = UDim2.new(1, 0, 0, 26),
+				BackgroundColor3 = th.Accent,
+				BackgroundTransparency = on and 0.85 or 1,
+				AutoButtonColor = false,
+				Font = th.Font,
+				Text = tostring(opt),
+				TextColor3 = on and th.Accent or th.SubText,
+				TextSize = 12,
+				LayoutOrder = i,
+				Parent = list,
+			})
+			rnd(b, UDim.new(0, 6))
+			b.MouseEnter:Connect(function()
+				if opt ~= picked then
+					tw(b, e_fast, { BackgroundTransparency = 0.92, TextColor3 = th.Text })
+				end
+			end)
+			b.MouseLeave:Connect(function()
+				if opt ~= picked then
+					tw(b, e_fast, { BackgroundTransparency = 1, TextColor3 = th.SubText })
+				end
+			end)
+			b.MouseButton1Click:Connect(function()
+				pick(opt)
+				setopen(false)
+			end)
+			btns[opt] = b
+		end
+	end
+
+	build()
+
+	head.MouseButton1Click:Connect(function()
+		setopen(not isopen)
+	end)
+
+	local obj = finish(self, slot, row, paint)
+
+	function obj:Set(opt, silent)
+		pick(opt, silent)
+	end
+	function obj:Get()
+		return picked
+	end
+	function obj:Refresh(newopts)
+		opts = newopts or {}
+		build()
+		if isopen then
+			resize()
+		end
+	end
+
+	return obj
+end
+
+function pane:CreateKeybind(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local key = config.Default
+	local listening = false
+
+	local row, slot = newrow(self, 38)
+	addlabels(th, row, config.Name or "Keybind", nil, 90)
+
+	local box = mk("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(86, 24),
+		BackgroundColor3 = th.Background,
+		AutoButtonColor = false,
+		Font = th.FontBold,
+		Text = key and key.Name or "None",
+		TextColor3 = th.Text,
+		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = row,
+	})
+	rnd(box, UDim.new(0, 6))
+	local bstroke = line(box)
+
+	hoverfx(th, row)
+
+	local function restyle()
+		tw(box, e_fast, { TextColor3 = listening and th.Accent or th.Text })
+		tw(bstroke, e_fast, {
+			Color = listening and th.Accent or Color3.new(1, 1, 1),
+			Transparency = listening and 0 or 0.88,
+		})
+	end
+
+	box.MouseButton1Click:Connect(function()
+		listening = true
+		box.Text = "..."
+		restyle()
+	end)
+
+	w:_connect(uis.InputBegan, function(input, processed)
+		if listening then
+			if input.UserInputType == Enum.UserInputType.Keyboard then
+				listening = false
+				if input.KeyCode == Enum.KeyCode.Escape then
+					key = nil
+				else
+					key = input.KeyCode
+				end
+				box.Text = key and key.Name or "None"
+				restyle()
+				fire(config.OnChange, key)
+			end
+			return
+		end
+		if not processed and key and input.KeyCode == key then
+			fire(config.Callback, key)
+		end
+	end)
+
+	local obj = finish(self, slot, row, restyle)
+
+	function obj:Set(newkey)
+		key = newkey
+		box.Text = key and key.Name or "None"
+	end
+	function obj:Get()
+		return key
+	end
+
+	return obj
+end
+
+function pane:CreateInput(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local focused = false
+	local row, slot = newrow(self, 38)
+	addlabels(th, row, config.Name or "Input", nil, 150)
+
+	local box = mk("TextBox", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(130, 24),
+		BackgroundColor3 = th.Background,
+		ClearTextOnFocus = false,
+		Font = th.Font,
+		PlaceholderText = config.Placeholder or "Type here",
+		PlaceholderColor3 = th.SubText,
+		Text = config.Default or "",
+		TextColor3 = th.Text,
+		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Parent = row,
+	})
+	rnd(box, UDim.new(0, 6))
+	local bstroke = line(box)
+	mk("UIPadding", {
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+		Parent = box,
+	})
+
+	local function restyle()
+		tw(bstroke, e_fast, {
+			Color = focused and th.Accent or Color3.new(1, 1, 1),
+			Transparency = focused and 0 or 0.88,
+		})
+	end
+
+	box.Focused:Connect(function()
+		focused = true
+		restyle()
+	end)
+	box.FocusLost:Connect(function(enter_)
+		focused = false
+		restyle()
+		fire(config.Callback, box.Text, enter_)
+	end)
+
+	hoverfx(th, row)
+
+	local obj = finish(self, slot, row, restyle)
+
+	function obj:Set(text)
+		box.Text = text
+	end
+	function obj:Get()
+		return box.Text
+	end
+
+	return obj
+end
+
+function pane:CreateProfile(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local slot = newslot(self)
+	local holder = mk("Frame", {
+		Name = "Profile",
+		Size = UDim2.new(1, 0, 0, 64),
+		BackgroundTransparency = 1,
+		Parent = slot,
+	})
+	enter(slot, holder, self._order)
+
+	local avatar = cardframe(th, holder, 64)
+	avatar.Size = UDim2.fromOffset(64, 64)
+	local face = mk("Frame", {
+		Position = UDim2.fromOffset(4, 4),
+		Size = UDim2.new(1, -8, 1, -8),
+		BackgroundColor3 = Color3.fromRGB(42, 42, 48),
+		BorderSizePixel = 0,
+		Parent = avatar,
+	})
+	rnd(face, UDim.new(0, 8))
+	local pic = mk("ImageLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Parent = face,
+	})
+	rnd(pic, UDim.new(0, 8))
+
+	local function setpic(v)
+		local res = pickicon(v)
+		if res then
+			pic.Image = res
+			pic.ImageColor3 = Color3.new(1, 1, 1)
+			pic.Size = UDim2.fromScale(1, 1)
+		else
+			pic.Image = pickicon("user") or ""
+			pic.ImageColor3 = th.SubText
+			pic.Size = UDim2.fromOffset(30, 30)
+		end
+	end
+	setpic(config.Image)
+
+	local info = cardframe(th, holder, 64)
+	info.Position = UDim2.fromOffset(72, 0)
+	info.Size = UDim2.new(1, -72, 0, 64)
+	local t1 = txt(th, info, config.Title or "", UDim2.fromOffset(14, 11), UDim2.new(1, -28, 0, 20), 16, true)
+	local t2 = txt(th, info, config.Text or "", UDim2.fromOffset(14, 34), UDim2.new(1, -28, 0, 16), 12, false, th.SubText)
+
+	local obj = finish(self, slot, holder, function()
+		if pic.Image == (pickicon("user") or "") then
+			tw(pic, e_fast, { ImageColor3 = th.SubText })
+		end
+	end)
+	function obj:SetImage(v)
+		setpic(v)
+	end
+	function obj:SetTitle(text)
+		t1.Text = text
+	end
+	function obj:SetText(text)
+		t2.Text = text
+	end
+	return obj
+end
+
+function pane:CreateCard(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local height = config.Height or 64
+	local slot = newslot(self)
+	local card = cardframe(th, slot, height)
+	card.ClipsDescendants = false
+	enter(slot, card, self._order)
+
+	local glow, glowfixed
+	if config.Glow then
+		glowfixed = typeof(config.Glow) == "Color3"
+		glow = mk("Frame", {
+			Name = "Glow",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = glowfixed and config.Glow or th.Accent,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+			Parent = card,
+		})
+		rnd(glow, UDim.new(0, 10))
+		mk("UIGradient", {
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.3),
+				NumberSequenceKeypoint.new(0.7, 0.92),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = glow,
+		})
+	end
+
+	local has = config.Text ~= nil and config.Text ~= ""
+	local t1 = txt(th, card, config.Title or "", UDim2.fromOffset(14, has and 9 or 0), UDim2.new(1, -28, 0, has and 20 or height), 15, true)
+	local t2 = txt(th, card, config.Text or "", UDim2.fromOffset(14, 30), UDim2.new(1, -28, 0, math.max(height - 34, 14)), 11, false, th.SubText)
+	t2.TextWrapped = true
+	t2.TextTruncate = Enum.TextTruncate.None
+	t2.TextYAlignment = Enum.TextYAlignment.Top
+
+	if config.Callback then
+		local hit = mk("TextButton", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = "",
+			Parent = card,
+		})
+		hit.MouseEnter:Connect(function()
+			tw(card, e_fast, { BackgroundTransparency = th.Glass - 0.08 })
+		end)
+		hit.MouseLeave:Connect(function()
+			tw(card, e_fast, { BackgroundTransparency = th.Glass })
+		end)
+		hit.MouseButton1Click:Connect(function()
+			fire(config.Callback)
+		end)
+	end
+
+	local obj = finish(self, slot, card, function()
+		if glow and not glowfixed then
+			tw(glow, e_fast, { BackgroundColor3 = th.Accent })
+		end
+	end)
+	function obj:SetTitle(text)
+		t1.Text = text
+	end
+	function obj:SetText(text)
+		t2.Text = text
+	end
+	return obj
+end
+
+function pane:CreateInfoGrid(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local items = config.Items or {}
+	local cols = math.max(config.Columns or 2, 1)
+	local rows = math.ceil(#items / cols)
+	local gh = rows * 36 + math.max(rows - 1, 0) * 6
+	local slot = newslot(self)
+	local card = cardframe(th, slot, 50 + gh + 8)
+	enter(slot, card, self._order)
+
+	txt(th, card, config.Title or "", UDim2.fromOffset(12, 9), UDim2.new(1, -24, 0, 18), 14, true)
+	txt(th, card, config.Text or "", UDim2.fromOffset(12, 28), UDim2.new(1, -24, 0, 14), 10, false, th.SubText)
+
+	local grid = mk("Frame", {
+		Position = UDim2.fromOffset(12, 50),
+		Size = UDim2.new(1, -24, 0, gh),
+		BackgroundTransparency = 1,
+		Parent = card,
+	})
+	mk("UIGridLayout", {
+		CellSize = UDim2.new(1 / cols, -(6 * (cols - 1)) / cols, 0, 36),
+		CellPadding = UDim2.fromOffset(6, 6),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = grid,
+	})
+
+	local cells = {}
+	for i, item in ipairs(items) do
+		local clickable = type(item.Callback) == "function"
+		local cell = mk(clickable and "TextButton" or "Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 0.93,
+			BorderSizePixel = 0,
+			LayoutOrder = i,
+			Parent = grid,
+		})
+		if clickable then
+			cell.Text = ""
+			cell.AutoButtonColor = false
+		end
+		rnd(cell, UDim.new(0, 6))
+		local a = txt(th, cell, item.Name or "", UDim2.fromOffset(10, 5), UDim2.new(1, -20, 0, 14), 12, true)
+		local b = txt(th, cell, item.Text or "", UDim2.fromOffset(10, 20), UDim2.new(1, -20, 0, 12), 10, false, th.SubText)
+		if clickable then
+			cell.MouseEnter:Connect(function()
+				tw(cell, e_fast, { BackgroundTransparency = 0.86 })
+			end)
+			cell.MouseLeave:Connect(function()
+				tw(cell, e_fast, { BackgroundTransparency = 0.93 })
+			end)
+			cell.MouseButton1Click:Connect(function()
+				fire(item.Callback)
+			end)
+		end
+		cells[item.Name or i] = { Instance = cell, Title = a, Label = b }
+	end
+
+	local obj = finish(self, slot, card)
+	obj.Items = cells
+	function obj:Set(name, text)
+		local c = cells[name]
+		if c then
+			c.Label.Text = text
+		end
+	end
+	return obj
+end
+
+function pane:CreateStats(config)
+	config = config or {}
+	local w = self.Window
+	local th = w.Theme
+	local items = config.Items or {}
+	local n = config.Samples or 24
+	local count = math.max(#items, 1)
+	local slot = newslot(self)
+	local card = cardframe(th, slot, 144)
+	enter(slot, card, self._order)
+
+	txt(th, card, config.Title or "", UDim2.fromOffset(12, 9), UDim2.new(1, -24, 0, 18), 14, true)
+	txt(th, card, config.Text or "", UDim2.fromOffset(12, 28), UDim2.new(1, -24, 0, 14), 10, false, th.SubText)
+
+	local grid = mk("Frame", {
+		Position = UDim2.fromOffset(12, 50),
+		Size = UDim2.new(1, -24, 0, 82),
+		BackgroundTransparency = 1,
+		Parent = card,
+	})
+	mk("UIGridLayout", {
+		CellSize = UDim2.new(1 / count, -6 * (count - 1) / count, 0, 82),
+		CellPadding = UDim2.fromOffset(6, 0),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = grid,
+	})
+
+	local tiles = {}
+	for i, item in ipairs(items) do
+		local tile = mk("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundTransparency = 0.93,
+			BorderSizePixel = 0,
+			LayoutOrder = i,
+			Parent = grid,
+		})
+		rnd(tile, UDim.new(0, 6))
+		txt(th, tile, item.Name or "", UDim2.fromOffset(10, 6), UDim2.new(1, -20, 0, 12), 10, false, th.SubText)
+		local val = txt(th, tile, "--", UDim2.fromOffset(10, 18), UDim2.new(1, -20, 0, 20), 16, true)
+		local lane = mk("Frame", {
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 10, 1, -8),
+			Size = UDim2.new(1, -20, 0, 22),
+			BackgroundTransparency = 1,
+			Parent = tile,
+		})
+		mk("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Bottom,
+			Padding = UDim.new(0, 1),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = lane,
+		})
+		local t = { value = val, bars = {}, history = {}, floor = item.Floor or 100 }
+		for j = 1, n do
+			t.history[j] = 0
+			t.bars[j] = mk("Frame", {
+				Size = UDim2.new(1 / n, -1, 0, 2),
+				BackgroundColor3 = th.Accent,
+				BackgroundTransparency = 0.35,
+				BorderSizePixel = 0,
+				LayoutOrder = j,
+				Parent = lane,
+			})
+		end
+		tiles[item.Name or i] = t
+	end
+
 -- SUCH VIBECODING FAGTARDS WILL NOT COMPETE AGAINST KING NYLE RAHHHHHHHH
